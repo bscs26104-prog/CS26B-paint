@@ -10,6 +10,10 @@ using namespace std;
 
 Picture img;
 
+const int WIDTH = 400;
+const int HEIGHT = 300;
+const int HISTORY_SIZE = 10;
+
 int brushSize = 3;
 int previousX = 0;
 int previousY = 0;
@@ -18,6 +22,156 @@ bool drawingStarted = false;
 bool rainbowMode = false;
 
 float lineDistance = 0;
+
+unsigned char undoHistory[HISTORY_SIZE][HEIGHT][WIDTH][3];
+unsigned char redoHistory[HISTORY_SIZE][HEIGHT][WIDTH][3];
+
+int undoCount = 0;
+int redoCount = 0;
+
+void saveHistory(unsigned char history[][HEIGHT][WIDTH][3], int index) {
+    int y = 0;
+
+    while (y < HEIGHT) {
+        int x = 0;
+
+        while (x < WIDTH) {
+            int c = 0;
+
+            while (c < 3) {
+                history[index][y][x][c] = img.pic[y][x][c];
+                c++;
+            }
+
+            x++;
+        }
+
+        y++;
+    }
+}
+
+void loadHistory(unsigned char history[][HEIGHT][WIDTH][3], int index) {
+    int y = 0;
+
+    while (y < HEIGHT) {
+        int x = 0;
+
+        while (x < WIDTH) {
+            int c = 0;
+
+            while (c < 3) {
+                img.pic[y][x][c] = history[index][y][x][c];
+                c++;
+            }
+
+            x++;
+        }
+
+        y++;
+    }
+}
+
+void pushUndo() {
+    if (undoCount == HISTORY_SIZE) {
+        int i = 1;
+
+        while (i < HISTORY_SIZE) {
+            int y = 0;
+
+            while (y < HEIGHT) {
+                int x = 0;
+
+                while (x < WIDTH) {
+                    int c = 0;
+
+                    while (c < 3) {
+                        undoHistory[i - 1][y][x][c] =
+                            undoHistory[i][y][x][c];
+                        c++;
+                    }
+
+                    x++;
+                }
+
+                y++;
+            }
+
+            i++;
+        }
+
+        undoCount--;
+    }
+
+    saveHistory(undoHistory, undoCount);
+    undoCount++;
+}
+
+void pushRedo() {
+    if (redoCount == HISTORY_SIZE) {
+        int i = 1;
+
+        while (i < HISTORY_SIZE) {
+            int y = 0;
+
+            while (y < HEIGHT) {
+                int x = 0;
+
+                while (x < WIDTH) {
+                    int c = 0;
+
+                    while (c < 3) {
+                        redoHistory[i - 1][y][x][c] =
+                            redoHistory[i][y][x][c];
+                        c++;
+                    }
+
+                    x++;
+                }
+
+                y++;
+            }
+
+            i++;
+        }
+
+        redoCount--;
+    }
+
+    saveHistory(redoHistory, redoCount);
+    redoCount++;
+}
+
+void undo() {
+    if (undoCount > 0) {
+        pushRedo();
+        undoCount--;
+        loadHistory(undoHistory, undoCount);
+
+        cout << "Undo successful\n";
+    }
+    else {
+        cout << "Nothing to undo\n";
+    }
+
+    drawingStarted = false;
+    lineDistance = 0;
+}
+
+void redo() {
+    if (redoCount > 0) {
+        pushUndo();
+        redoCount--;
+        loadHistory(redoHistory, redoCount);
+
+        cout << "Redo successful\n";
+    }
+    else {
+        cout << "Nothing to redo\n";
+    }
+
+    drawingStarted = false;
+    lineDistance = 0;
+}
 
 void drawPoint(int x, int y, int r, int g, int b) {
     int dy = -brushSize;
@@ -148,8 +302,8 @@ void clearCanvas() {
 }
 
 int main() {
-    img.W = 400;
-    img.H = 300;
+    img.W = WIDTH;
+    img.H = HEIGHT;
 
     clearCanvas();
 
@@ -159,6 +313,8 @@ int main() {
     cout << "Left Mouse: Dashed Drawing\n";
     cout << "Right Mouse: Dashed Eraser\n";
     cout << "T: Rainbow Brush ON/OFF\n";
+    cout << "U: Undo\n";
+    cout << "Y: Redo\n";
     cout << "+ or =: Increase Brush Size\n";
     cout << "-: Decrease Brush Size\n";
     cout << "Q: Quit\n";
@@ -168,6 +324,14 @@ int main() {
 
         if (is_key_pressed('Q')) {
             close_display();
+        }
+
+        if (is_key_pressed('U')) {
+            undo();
+        }
+
+        if (is_key_pressed('Y')) {
+            redo();
         }
 
         if (is_key_pressed('T')) {
@@ -199,13 +363,9 @@ int main() {
         if (leftDown || rightDown) {
             Position pos = get_mouse_pos();
 
-            if (drawingStarted) {
-                drawDashedLine(
-                    previousX, previousY,
-                    pos.x, pos.y, rightDown
-                );
-            }
-            else {
+            if (!drawingStarted) {
+                pushUndo();
+                redoCount = 0;
                 lineDistance = 0;
 
                 drawDashedLine(
@@ -213,10 +373,15 @@ int main() {
                     pos.x, pos.y, rightDown
                 );
             }
+            else {
+                drawDashedLine(
+                    previousX, previousY,
+                    pos.x, pos.y, rightDown
+                );
+            }
 
             previousX = pos.x;
             previousY = pos.y;
-
             drawingStarted = true;
         }
         else {
