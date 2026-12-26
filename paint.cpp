@@ -1,9 +1,63 @@
+
+// Roll number: bscs26104
+
 #include "picture.h"
 #include "helper.h"
 #include <iostream>
+#include <cstdlib>
 using namespace std;
 
-Picture img; // You can load any bmp image into this Picture struct and display() will show it in a window.
+Picture img;
+int brushSize = 3;
+int previousX = 0;
+int previousY = 0;
+bool drawingStarted = false;
+
+void drawPoint(int x, int y, int r, int g, int b) {
+    int dy = -brushSize;
+
+    while (dy <= brushSize) {
+        int dx = -brushSize;
+
+        while (dx <= brushSize) {
+            int px = x + dx;
+            int py = y + dy;
+
+            if (px >= 0 && px < img.W &&
+                py >= 0 && py < img.H) {
+                img.pic[py][px][0] = r;
+                img.pic[py][px][1] = g;
+                img.pic[py][px][2] = b;
+            }
+
+            dx++;
+        }
+        dy++;
+    }
+}
+
+void drawDottedLine(int x1, int y1, int x2, int y2, int r, int g, int b) {
+    int dx = abs(x2 - x1);
+    int dy = abs(y2 - y1);
+    int steps = dx;
+
+    if (dy > steps) {
+        steps = dy;
+    }
+
+    int i = 0;
+
+    while (i <= steps) {
+        if ((i / 6) % 2 == 0) {
+            int x = x1 + (x2 - x1) * i / (steps == 0 ? 1 : steps);
+            int y = y1 + (y2 - y1) * i / (steps == 0 ? 1 : steps);
+
+            drawPoint(x, y, r, g, b);
+        }
+
+        i++;
+    }
+}
 
 int main() {
     img.W = 400;
@@ -13,66 +67,69 @@ int main() {
     while (y < img.H) {
         int x = 0;
         while (x < img.W) {
-            img.pic[y][x][0] = 30;
-            img.pic[y][x][1] = 120;
-            img.pic[y][x][2] = 220;
+            img.pic[y][x][0] = 255;
+            img.pic[y][x][1] = 255;
+            img.pic[y][x][2] = 255;
             x++;
         }
         y++;
     }
 
-    cout << "Hold left mouse: paint | Click: print position | Q: quit\n";
+    cout << "PAINT APPLICATION\n";
+    cout << "Left mouse: Dotted drawing\n";
+    cout << "Right mouse: Dotted eraser\n";
+    cout << "+ : Increase brush size\n";
+    cout << "- : Decrease brush size\n";
+    cout << "Q : Quit\n";
 
     while (display(img, 60)) {
-        // is_key_pressed: true only ONCE per key press
         if (is_key_pressed('Q')) {
-            close_display();   // display() returns false next time, so the loop ends
+            close_display();
         }
 
-        // is_mouse_left_pressed: true only in the one frame the button goes down
-        if (is_mouse_left_pressed()) {
-            Position pos = get_mouse_pos();
-            cout << "Clicked at " << pos.x << ", " << pos.y
-                << " after " << get_time() << " seconds\n";
-        }
-
-        // is_mouse_left_down: true in EVERY frame while the button is held
-        if (is_mouse_left_down()) {
-            Position pos = get_mouse_pos();
-
-            // 5x5 patch (25 pixels around cursor), clamped to image bounds
-            int dy = -2;
-            while (dy <= 2) {
-                int dx = -2;
-                while (dx <= 2) {
-                    int px = pos.x + dx;
-                    int py = pos.y + dy;
-                    if (px >= 0 && px < img.W && py >= 0 && py < img.H) {
-                        img.pic[py][px][0] = 255;
-                        img.pic[py][px][1] = 255;
-                        img.pic[py][px][2] = 0;
-                    }
-                    dx++;
-                }
-                dy++;
+        if (is_key_pressed('=')) {
+            if (brushSize < 15) {
+                brushSize++;
             }
+        }
+
+        if (is_key_pressed('-')) {
+            if (brushSize > 1) {
+                brushSize--;
+            }
+        }
+
+        bool leftDown = is_mouse_left_down();
+        bool rightDown = is_mouse_right_down();
+
+        if (leftDown || rightDown) {
+            Position pos = get_mouse_pos();
+
+            int r = 0;
+            int g = 0;
+            int b = 0;
+
+            if (rightDown) {
+                r = 255;
+                g = 255;
+                b = 255;
+            }
+
+            if (drawingStarted) {
+                drawDottedLine(previousX, previousY, pos.x, pos.y, r, g, b);
+            }
+            else {
+                drawPoint(pos.x, pos.y, r, g, b);
+            }
+
+            previousX = pos.x;
+            previousY = pos.y;
+            drawingStarted = true;
+        }
+        else {
+            drawingStarted = false;
         }
     }
 
     return 0;
 }
-
-
-/*
-Build and run on Windows (in the w64devkit terminal that comes with the raylib installer):
-g++ paint.cpp helper.cpp -o paint_app.exe -IC:/raylib/raylib/src -LC:/raylib/raylib/src -lraylib -lopengl32 -lgdi32 -lwinmm
-./paint_app.exe
-
-Build and run on macOS:
-g++ -std=c++17 paint.cpp helper.cpp -o paint_app -I$(brew --prefix)/include -L$(brew --prefix)/lib -lraylib
-./paint_app
-
-Build and run on Linux:
-g++ -std=c++17 -O2 paint.cpp helper.cpp -o paint_app -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
-./paint_app
-*/
