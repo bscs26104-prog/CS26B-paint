@@ -18,16 +18,64 @@ int brushSize = 3;
 int previousX = 0;
 int previousY = 0;
 
+int toolMode = 0;
+
 bool drawingStarted = false;
 bool rainbowMode = false;
 
 float lineDistance = 0;
 
+int shapeStartX = 0;
+int shapeStartY = 0;
+
 unsigned char undoHistory[HISTORY_SIZE][HEIGHT][WIDTH][3];
 unsigned char redoHistory[HISTORY_SIZE][HEIGHT][WIDTH][3];
+unsigned char shapeStart[HEIGHT][WIDTH][3];
 
 int undoCount = 0;
 int redoCount = 0;
+
+void saveCanvas(unsigned char canvas[][WIDTH][3]) {
+    int y = 0;
+
+    while (y < HEIGHT) {
+        int x = 0;
+
+        while (x < WIDTH) {
+            int c = 0;
+
+            while (c < 3) {
+                canvas[y][x][c] = img.pic[y][x][c];
+                c++;
+            }
+
+            x++;
+        }
+
+        y++;
+    }
+}
+
+void loadCanvas(unsigned char canvas[][WIDTH][3]) {
+    int y = 0;
+
+    while (y < HEIGHT) {
+        int x = 0;
+
+        while (x < WIDTH) {
+            int c = 0;
+
+            while (c < 3) {
+                img.pic[y][x][c] = canvas[y][x][c];
+                c++;
+            }
+
+            x++;
+        }
+
+        y++;
+    }
+}
 
 void saveHistory(unsigned char history[][HEIGHT][WIDTH][3], int index) {
     int y = 0;
@@ -146,7 +194,6 @@ void undo() {
         pushRedo();
         undoCount--;
         loadHistory(undoHistory, undoCount);
-
         cout << "Undo successful\n";
     }
     else {
@@ -162,7 +209,6 @@ void redo() {
         pushUndo();
         redoCount--;
         loadHistory(redoHistory, redoCount);
-
         cout << "Redo successful\n";
     }
     else {
@@ -283,17 +329,67 @@ void drawDashedLine(int x1, int y1, int x2, int y2, bool erase) {
     lineDistance += length;
 }
 
+void drawSolidLine(int x1, int y1, int x2, int y2) {
+    int dx = x2 - x1;
+    int dy = y2 - y1;
+
+    int steps = abs(dx);
+
+    if (abs(dy) > steps) {
+        steps = abs(dy);
+    }
+
+    int i = 0;
+
+    while (i <= steps) {
+        int x = x1;
+        int y = y1;
+
+        if (steps > 0) {
+            x = x1 + dx * i / steps;
+            y = y1 + dy * i / steps;
+        }
+
+        drawPoint(x, y, 0, 0, 0);
+        i++;
+    }
+}
+
+void drawRectangle(int x1, int y1, int x2, int y2) {
+    drawSolidLine(x1, y1, x2, y1);
+    drawSolidLine(x1, y2, x2, y2);
+    drawSolidLine(x1, y1, x1, y2);
+    drawSolidLine(x2, y1, x2, y2);
+}
+
+void drawCircle(int x1, int y1, int x2, int y2) {
+    int dx = x2 - x1;
+    int dy = y2 - y1;
+
+    int radius = (int)sqrt((float)(dx * dx + dy * dy));
+
+    int x = -radius;
+
+    while (x <= radius) {
+        int y = (int)sqrt((float)(radius * radius - x * x));
+
+        drawPoint(x1 + x, y1 + y, 0, 0, 0);
+        drawPoint(x1 + x, y1 - y, 0, 0, 0);
+
+        x++;
+    }
+}
+
 void clearCanvas() {
     int y = 0;
 
-    while (y < img.H) {
+    while (y < HEIGHT) {
         int x = 0;
 
-        while (x < img.W) {
+        while (x < WIDTH) {
             img.pic[y][x][0] = 255;
             img.pic[y][x][1] = 255;
             img.pic[y][x][2] = 255;
-
             x++;
         }
 
@@ -310,13 +406,16 @@ int main() {
     cout << "============================\n";
     cout << "      PAINT APPLICATION\n";
     cout << "============================\n";
-    cout << "Left Mouse: Dashed Drawing\n";
-    cout << "Right Mouse: Dashed Eraser\n";
+    cout << "B: Brush Mode\n";
+    cout << "L: Straight Line Tool\n";
+    cout << "R: Rectangle Tool\n";
+    cout << "C: Circle Tool\n";
     cout << "T: Rainbow Brush ON/OFF\n";
     cout << "U: Undo\n";
     cout << "Y: Redo\n";
     cout << "+ or =: Increase Brush Size\n";
     cout << "-: Decrease Brush Size\n";
+    cout << "Right Mouse: Eraser (Brush Mode)\n";
     cout << "Q: Quit\n";
     cout << "============================\n";
 
@@ -332,6 +431,30 @@ int main() {
 
         if (is_key_pressed('Y')) {
             redo();
+        }
+
+        if (is_key_pressed('B')) {
+            toolMode = 0;
+            drawingStarted = false;
+            cout << "Brush Mode\n";
+        }
+
+        if (is_key_pressed('L')) {
+            toolMode = 1;
+            drawingStarted = false;
+            cout << "Straight Line Tool\n";
+        }
+
+        if (is_key_pressed('R')) {
+            toolMode = 2;
+            drawingStarted = false;
+            cout << "Rectangle Tool\n";
+        }
+
+        if (is_key_pressed('C')) {
+            toolMode = 3;
+            drawingStarted = false;
+            cout << "Circle Tool\n";
         }
 
         if (is_key_pressed('T')) {
@@ -360,33 +483,76 @@ int main() {
         bool leftDown = is_mouse_left_down();
         bool rightDown = is_mouse_right_down();
 
-        if (leftDown || rightDown) {
-            Position pos = get_mouse_pos();
+        if (toolMode == 0) {
+            if (leftDown || rightDown) {
+                Position pos = get_mouse_pos();
 
-            if (!drawingStarted) {
-                pushUndo();
-                redoCount = 0;
-                lineDistance = 0;
+                if (!drawingStarted) {
+                    pushUndo();
+                    redoCount = 0;
+                    lineDistance = 0;
 
-                drawDashedLine(
-                    pos.x, pos.y,
-                    pos.x, pos.y, rightDown
-                );
+                    drawDashedLine(
+                        pos.x, pos.y,
+                        pos.x, pos.y, rightDown
+                    );
+                }
+                else {
+                    drawDashedLine(
+                        previousX, previousY,
+                        pos.x, pos.y, rightDown
+                    );
+                }
+
+                previousX = pos.x;
+                previousY = pos.y;
+                drawingStarted = true;
             }
             else {
-                drawDashedLine(
-                    previousX, previousY,
-                    pos.x, pos.y, rightDown
-                );
+                drawingStarted = false;
+                lineDistance = 0;
             }
-
-            previousX = pos.x;
-            previousY = pos.y;
-            drawingStarted = true;
         }
         else {
-            drawingStarted = false;
-            lineDistance = 0;
+            if (leftDown) {
+                Position pos = get_mouse_pos();
+
+                if (!drawingStarted) {
+                    pushUndo();
+                    redoCount = 0;
+
+                    saveCanvas(shapeStart);
+
+                    shapeStartX = pos.x;
+                    shapeStartY = pos.y;
+
+                    drawingStarted = true;
+                }
+
+                loadCanvas(shapeStart);
+
+                if (toolMode == 1) {
+                    drawSolidLine(
+                        shapeStartX, shapeStartY,
+                        pos.x, pos.y
+                    );
+                }
+                else if (toolMode == 2) {
+                    drawRectangle(
+                        shapeStartX, shapeStartY,
+                        pos.x, pos.y
+                    );
+                }
+                else if (toolMode == 3) {
+                    drawCircle(
+                        shapeStartX, shapeStartY,
+                        pos.x, pos.y
+                    );
+                }
+            }
+            else {
+                drawingStarted = false;
+            }
         }
     }
 
